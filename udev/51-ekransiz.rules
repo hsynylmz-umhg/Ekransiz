@@ -1,0 +1,4 @@
+# Lets the logged-in user talk to Xiaomi / Google / Qualcomm USB IDs without root.
+SUBSYSTEM=="usb", ATTR{idVendor}=="2717", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", TAG+="uaccess"

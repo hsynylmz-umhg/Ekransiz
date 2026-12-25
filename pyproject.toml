@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ekransiz"
+version = "0.1.0"
+description = "Unlock an Android phone with a dead screen over plain USB, using your own known pattern"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+
+[project.scripts]
+ekransiz = "ekransiz.cli:main"
+
+[tool.setuptools]
+packages = ["ekransiz", "ekransiz._vendor", "ekransiz.profiles"]
+
+[tool.setuptools.package-data]
+"ekransiz.profiles" = ["*.json"]
+"ekransiz._vendor" = ["LICENSE*"]

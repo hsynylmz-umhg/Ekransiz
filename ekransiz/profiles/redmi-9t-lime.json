@@ -1,0 +1,24 @@
+{
+  "id": "redmi-9t-lime",
+  "name": "Xiaomi Redmi 9T",
+  "codename": "lime",
+  "status": "unverified",
+  "screen": [1080, 2340],
+  "grid": null,
+  "swipe_up": [0.5, 0.82, 0.5, 0.22],
+  "delays": {"after_wake": 0.6, "after_swipe": 1.5},
+  "mouse": {"counts_x": 1080, "counts_y": 2340, "max_counts_per_s": 300},
+  "warning_countdown_s": 11,
+  "targets": {},
+  "steps": [
+    {"title": "Switch USB to File Transfer", "help": "Type 'replug', then unplug and reconnect the cable. MIUI should show a USB prompt; its position is a target you record on the reference phone: tap @file_transfer. 'snap' only works once this is done."},
+    {"title": "Open Settings", "help": "home, snap, then tap the Settings icon. (Meta+I is not a shortcut on stock Android 9-11.)"},
+    {"title": "Unlock Developer options", "help": "About phone, then tap the MIUI version row 7 times: tap @miui_version 7"},
+    {"title": "Open Developer options", "help": "back, back, then Additional settings > Developer options."},
+    {"title": "Turn on USB debugging", "help": "Tap the USB debugging switch (not 'Security settings'), then: confirm @warning_checkbox @warning_ok. It waits out MIUI's countdown. USB reconnects afterwards; the session follows it."},
+    {"title": "Approve this computer", "help": "Type 'adb' to trigger the RSA prompt, snap, tap 'Always allow', tap 'Allow', then type 'adb-check'."}
+  ],
+  "sources": {
+    "kernel": "MiCode/Xiaomi_Kernel_OpenSource lime-q-oss: 4.19, CONFIG_USB_CONFIGFS_F_ACC=y, CONFIG_HID_MULTITOUCH=y, CONFIG_UHID=y"
+  }
+}
