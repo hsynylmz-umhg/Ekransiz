@@ -2,6 +2,7 @@
 
 import base64
 import html
+import re
 import shlex
 import threading
 import time
@@ -223,13 +224,18 @@ class Session:
 
     def _screenshots(self):
         bridge = self.link.bridge
+        if not bridge:
+            raise RuntimeError("The phone is not connected.")
         try:
             return set(bridge._open_mtp_screenshots())
         except pb.MtpTransportError as exc:
             if exc.code == pb.LIBUSB_ERROR_TIMEOUT:
-                raise SessionError("The phone does not answer file requests. Switch USB to File Transfer.") from None
+                raise SessionError("The phone does not answer file requests. "
+                                   "Type 'replug', then choose File Transfer on the unlocked phone.") from None
             raise
         except RuntimeError as exc:
+            if re.search(r"failed: -4\b", str(exc)):
+                raise  # the phone left the bus: reconnect instead of blaming file access
             raise SessionError(
                 f"{exc}\nSwitch USB to File Transfer, and close programs that opened the phone "
                 "(on Linux often the file manager: 'gio mount -l' lists it)."
@@ -238,7 +244,13 @@ class Session:
             bridge._close_mtp()
 
     def cmd_snap(self, args):
-        before = self._screenshots()
+        try:
+            before = self._screenshots()
+        except RuntimeError:
+            # Usual after choosing File Transfer. Nothing was sent yet, so retrying is safe.
+            self.out("USB connection changed; reconnecting...")
+            self.link.reconnect(timeout=20)
+            before = self._screenshots()
         self._key(pb.KEY_MAP["prtsc"])
         deadline = time.monotonic() + 8
         while True:
@@ -263,13 +275,21 @@ class Session:
         write_viewer(image, page)
         self.out(f"Saved {page.resolve()}")
 
+    def _adb_states(self, wait):
+        """Let adb look at the phone. On Windows only one program can hold it."""
+        self.link.close()
+        try:
+            adb.run("start-server")
+            self.sleep(wait)
+            return adb.states()
+        finally:
+            try:
+                adb.run("kill-server")
+            finally:
+                self.link.reconnect(timeout=20)
+
     def cmd_adb(self, args):
-        adb.run("start-server")
-        self.sleep(3)
-        found = adb.states()
-        # On Windows the adb server would block our own USB handle.
-        adb.run("kill-server")
-        self.link.reconnect(timeout=20)
+        found = self._adb_states(3)
         if found == ["device"]:
             self.out("This computer is already authorized. Type 'adb-check'.")
         elif found == ["unauthorized"]:
@@ -278,15 +298,8 @@ class Session:
             self.out(f"adb sees: {found or 'nothing'}. USB debugging may still be off.")
 
     def cmd_adb_check(self, args):
-        self.link.close()
-        try:
-            adb.run("start-server")
-            self.sleep(2)
-            found = adb.states()
-            if found == ["device"]:
-                self.out("Authorized. You can quit and run:  scrcpy --keyboard=uhid --mouse=uhid")
-                return
-            adb.run("kill-server")
-        finally:
-            self.link.reconnect(timeout=20)
-        self.out(f"Not authorized yet; adb sees: {found or 'nothing'}")
+        found = self._adb_states(2)
+        if found == ["device"]:
+            self.out("Authorized. You can quit and run:  scrcpy --keyboard=uhid --mouse=uhid")
+        else:
+            self.out(f"Not authorized yet; adb sees: {found or 'nothing'}")

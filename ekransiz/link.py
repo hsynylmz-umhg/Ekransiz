@@ -9,13 +9,17 @@ from . import store
 from ._vendor import phone_bridge as pb
 
 AOA_GET_PROTOCOL = 51
+NO_DRIVER = "no usable driver (Windows: bind WinUSB to the phone with Zadig)"
 LIBUSB_ERRORS = {
     -1: "I/O error",
-    -3: "access denied (Linux: install udev/51-ekransiz.rules)",
+    -3: "access denied (Windows: adb may hold the phone, run 'adb kill-server'; "
+        "Linux: install udev/51-ekransiz.rules)",
     -4: "device disconnected",
+    # Windows' own MTP driver sits on WinUSB, so opening works but no interface is usable.
+    -5: NO_DRIVER,
     -6: "busy: another program holds the phone",
     -9: "request refused by the phone",
-    -12: "no usable driver (Windows: bind WinUSB to the phone with Zadig)",
+    -12: NO_DRIVER,
 }
 
 
@@ -58,6 +62,40 @@ def _interfaces(config):
             found.append(tuple(config[i + 5 : i + 8]))
         i += config[i]
     return tuple(found)
+
+
+def mtp_endpoints(config):
+    """Find MTP that uses the vendor class -> (interface, bulk in, bulk out) or None.
+
+    Android may describe MTP as ff/ff/00 instead of the standard 06/01/01. The
+    accessory interface has the same class but no interrupt endpoint.
+    """
+    groups, i = [], 0
+    while i + 1 < len(config) and config[i] >= 2:
+        d = config[i : i + config[i]]
+        if d[1] == 4 and len(d) >= 9:
+            groups.append((d[2], tuple(d[5:8]), {}))
+        elif d[1] == 5 and len(d) >= 4 and groups:
+            groups[-1][2][(d[3] & 3, d[2] & 0x80)] = d[2]
+        i += config[i]
+    for number, kind, ends in groups:
+        if kind == (255, 255, 0) and {(2, 0x80), (2, 0), (3, 0x80)} <= set(ends):
+            return number, ends[(2, 0x80)], ends[(2, 0)]
+    return None
+
+
+class Bridge(pb.PhoneBridge):
+    """The vendored engine, plus support for vendor-class MTP."""
+
+    def _discover_mtp_endpoints(self):
+        super()._discover_mtp_endpoints()
+        if self.ep_in and self.ep_out:
+            return
+        buf = ctypes.create_string_buffer(512)
+        n = self.lib.libusb_control_transfer(self.h, 0x80, 6, 0x0200, 0, buf, 512, 1000)
+        found = mtp_endpoints(buf.raw[: max(n, 0)])
+        if found:
+            self.mtp_iface, self.ep_in, self.ep_out = found
 
 
 def scan(lib):
@@ -124,7 +162,7 @@ def pick(phones, key=None):
 class Link:
     """Open phone plus its virtual HID devices. All USB traffic is serialized."""
 
-    def __init__(self, lib, scanner=scan, bridge_factory=pb.PhoneBridge):
+    def __init__(self, lib, scanner=scan, bridge_factory=Bridge):
         self.lib, self._scan, self._bridge_factory = lib, scanner, bridge_factory
         self.lock = threading.RLock()
         self.phone = pick(self._scan(lib))
@@ -183,4 +221,6 @@ class Link:
                     last = str(exc)
                     self.close()
                 time.sleep(0.5)
+            if not gone:
+                last = "the phone never disconnected; check that you unplugged the right cable"
             raise LinkError(f"Reconnect timed out: {last}")

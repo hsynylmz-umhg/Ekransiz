@@ -2,21 +2,33 @@
   "id": "redmi-9t-lime",
   "name": "Xiaomi Redmi 9T",
   "codename": "lime",
-  "status": "unverified",
+  "status": "verified",
   "screen": [1080, 2340],
-  "grid": null,
+  "grid": [0.09722, 0.52436, 0.90278, 0.89615],
   "swipe_up": [0.5, 0.82, 0.5, 0.22],
   "delays": {"after_wake": 0.6, "after_swipe": 1.5},
   "mouse": {"counts_x": 1080, "counts_y": 2340, "max_counts_per_s": 300},
   "warning_countdown_s": 11,
-  "targets": {},
+  "targets": {
+    "file_transfer": [0.5, 0.75],
+    "warning_checkbox": [0.107, 0.849],
+    "warning_ok": [0.7215, 0.9175],
+    "rsa_always": [0.141, 0.856],
+    "rsa_allow": [0.722, 0.932]
+  },
+  "measured_on": {
+    "ro.product.device": "lime",
+    "ro.build.version.release": "12",
+    "ro.miui.ui.version.name": "V140",
+    "ro.build.version.incremental": "V14.0.3.0.SJQTRXM"
+  },
   "steps": [
-    {"title": "Switch USB to File Transfer", "help": "Type 'replug', then unplug and reconnect the cable. MIUI should show a USB prompt; its position is a target you record on the reference phone: tap @file_transfer. 'snap' only works once this is done."},
-    {"title": "Open Settings", "help": "home, snap, then tap the Settings icon. (Meta+I is not a shortcut on stock Android 9-11.)"},
-    {"title": "Unlock Developer options", "help": "About phone, then tap the MIUI version row 7 times: tap @miui_version 7"},
-    {"title": "Open Developer options", "help": "back, back, then Additional settings > Developer options."},
-    {"title": "Turn on USB debugging", "help": "Tap the USB debugging switch (not 'Security settings'), then: confirm @warning_checkbox @warning_ok. It waits out MIUI's countdown. USB reconnects afterwards; the session follows it."},
-    {"title": "Approve this computer", "help": "Type 'adb' to trigger the RSA prompt, snap, tap 'Always allow', tap 'Allow', then type 'adb-check'."}
+    {"title": "Switch USB to File Transfer", "help": "If the cable was in while the phone was locked, MIUI shows its USB prompt about 1.5 s after unlocking: tap @file_transfer, then snap. If snap finds no file access, type 'replug' and tap again; the prompt does not appear every time."},
+    {"title": "Open Settings", "help": "home, snap, then tap the Settings (Ayarlar) icon. (Meta+I is not a shortcut on stock Android 9-11.)"},
+    {"title": "Unlock Developer options", "help": "About phone (Telefon hakkinda), snap, then tap the MIUI version row 7 times: tap X Y 7. Skip this if Developer options is already listed."},
+    {"title": "Open Developer options", "help": "back to Settings, then Additional settings (Ek ayarlar) > Developer options (Gelistirici secenekleri), near the bottom."},
+    {"title": "Turn on USB debugging", "help": "Scroll to USB debugging (USB hata ayiklama), snap, and tap its switch (not 'Security settings' / 'Guvenlik ayarlari'). Then: confirm @warning_checkbox @warning_ok. It waits out MIUI's 10 s countdown. USB then reconnects without file transfer, so snap stops working."},
+    {"title": "Approve this computer", "help": "Type 'adb' to trigger the RSA prompt (it appears over whatever screen is showing, so you need not stay in Developer options), tap @rsa_always then @rsa_allow (Tamam), then type 'adb-check'. Do not choose File Transfer here: that changes the USB ID again."}
   ],
   "sources": {
     "kernel": "MiCode/Xiaomi_Kernel_OpenSource lime-q-oss: 4.19, CONFIG_USB_CONFIGFS_F_ACC=y, CONFIG_HID_MULTITOUCH=y, CONFIG_UHID=y"

@@ -4,7 +4,7 @@ Unlock an Android phone whose screen is dead, using **your own known 3×3 patter
 
 The computer acts as a USB touchscreen through Android Open Accessory 2.0 (AOA).
 
-> **Status: not yet verified on hardware.** The first profile is the Xiaomi Redmi 9T (`lime`). Its published kernel enables AOA HID and multitouch, but the grid, timing and MIUI steps still have to be measured on a real phone.
+> **Status: verified on hardware.** The first profile is the Xiaomi Redmi 9T (`lime`), measured on Android 12 / MIUI V14.0.3.0.SJQTRXM (Turkish) from Windows 11. `dots` passed and `unlock` succeeded 5 times in a row (screen off, USB debugging off); enabling USB debugging through the tool and the scrcpy UHID handoff were confirmed too.
 
 This tool does not guess or bypass a lock. Use it only on a phone you own.
 
@@ -99,7 +99,10 @@ This drives the phone as physical input, so MIUI's separate "USB debugging (Secu
 | Symptom | Try |
 |---|---|
 | `access denied` on Linux | Install the udev rule, reconnect the cable |
+| `access denied` on Windows | `adb kill-server`: adb holds the phone while USB debugging is on |
 | `no usable driver` on Windows | Zadig, for the current USB mode |
+| `snap` says the phone does not answer | With the phone unlocked, type `replug` and choose File Transfer |
+| No USB prompt after `replug` | MIUI does not always show it. Try `replug` again; do not turn the screen off on a phone you cannot see, because locking it costs another attempt |
 | `snap` says there is no file access | Switch USB to File Transfer; close the file manager |
 | `dots`: nothing vibrates | `calibrate --after-swipe 2.5`; check that touch vibration is on |
 | `dots`: only some match | Recalibrate the grid |

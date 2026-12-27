@@ -173,6 +173,12 @@ class LinkTests(Base):
             lnk.reconnect(gone_first=True)
         self.assertIn(pb.ACCESSORY_REGISTER_HID, [r for r, _, _ in lnk.bridge.sent])
 
+    def test_reconnect_says_when_the_cable_never_left(self):
+        lnk = self.make_link()
+        with mock.patch.object(link.time, "sleep", nosleep), \
+                self.assertRaisesRegex(link.LinkError, "never disconnected"):
+            lnk.reconnect(timeout=0.05, gone_first=True)
+
     def test_interfaces(self):
         cfg = bytes([9, 2, 0, 0, 1, 1, 0, 0, 0, 9, 4, 0, 0, 3, 6, 1, 1, 0])
         self.assertEqual(link._interfaces(cfg), ((6, 1, 1),))
@@ -250,6 +256,22 @@ class SessionTests(Base):
         reconnect.assert_not_called()
         self.assertIn("File Transfer", self.log[-1])
 
+    def test_snap_reconnects_after_a_usb_mode_change(self):
+        # Seen on a real Redmi 9T: choosing File Transfer re-enumerates USB.
+        def gone():
+            raise RuntimeError("claim_interface(0) failed: -4. Ensure WinUSB is bound via Zadig.")
+        old = self.link.bridge
+        old._open_mtp_screenshots = gone
+        self.s.safe("snap")
+        self.assertIsNot(self.link.bridge, old)
+        self.assertEqual(old.events(pb.HID_ID_KEYBOARD), [])
+        self.assertTrue((self.tmp / "cap/latest.html").exists())
+
+    def test_snap_recovers_after_a_failed_reconnect(self):
+        self.link.close()
+        self.s.safe("snap")
+        self.assertTrue((self.tmp / "cap/latest.html").exists())
+
     def test_mark_then_tap(self):
         self.s.do("mark ok 0.5 0.9")
         self.s.do("tap @ok 7")
@@ -268,6 +290,34 @@ class SessionTests(Base):
         self.s.safe("home")
         self.assertEqual(self.link.bridge.events(session.HID_CONSUMER), [])
         self.assertIn("Reconnected", self.log[-1])
+
+    def test_adb_and_our_usb_handle_never_overlap(self):
+        # Windows lets only one program hold the phone, in both directions.
+        for command, state, reply in (("adb", "unauthorized", "RSA prompt"),
+                                      ("adb-check", "device", "Authorized"),
+                                      ("adb-check", "unauthorized", "Not authorized")):
+            with self.subTest(command=command, state=state):
+                self.log.clear()
+                server, clashes = [False], []
+                reconnect = self.link.reconnect
+
+                def run(*args, **kw):
+                    server[0] = args[0] == "start-server"
+                    if server[0] and self.link.bridge:
+                        clashes.append("server started while we hold the phone")
+
+                def checked(**kw):
+                    if server[0]:
+                        clashes.append("reconnected while adb holds the phone")
+                    reconnect(**kw)
+
+                with mock.patch.object(adb, "run", run), \
+                     mock.patch.object(adb, "states", lambda: [state]), \
+                     mock.patch.object(self.link, "reconnect", checked):
+                    self.s.safe(command)
+                self.assertEqual(clashes, [])
+                self.assertIsNotNone(self.link.bridge)
+                self.assertIn(reply, self.log[-1])
 
     def test_confirm_waits_out_countdown(self):
         waits = []
@@ -403,8 +453,8 @@ class DescriptorTests(unittest.TestCase):
 class FakeLibusb:
     """Emulates the few libusb calls used by link.scan, at the ctypes level."""
 
-    def __init__(self, open_code=0):
-        self.open_code, self.closed = open_code, 0
+    def __init__(self, open_code=0, transfer_code=0):
+        self.open_code, self.transfer_code, self.closed = open_code, transfer_code, 0
         self.devs = (link.ctypes.c_void_p * 2)(11, 22)
 
     def libusb_init(self, ctx):
@@ -436,6 +486,8 @@ class FakeLibusb:
         return 5
 
     def libusb_control_transfer(self, handle, kind, req, val, idx, buf, size, timeout):
+        if self.transfer_code:
+            return self.transfer_code
         data = b"\x02\x00" if req == link.AOA_GET_PROTOCOL else bytes([9, 4, 0, 0, 3, 6, 1, 1, 0])
         buf[0 : len(data)] = data
         return len(data)
@@ -452,6 +504,36 @@ class ScanTests(unittest.TestCase):
     def test_scan_reports_driver_problem(self):
         found = link.scan(FakeLibusb(open_code=-12))
         self.assertIn("Zadig", found[0].error)
+
+    def test_scan_reports_adb_holding_the_phone(self):
+        # Seen on Windows with USB debugging on: adb's server owns the interface.
+        found = link.scan(FakeLibusb(open_code=-3))
+        self.assertIn("adb kill-server", found[0].error)
+
+    def test_scan_reports_windows_mtp_driver(self):
+        # Seen on a real Redmi 9T: opening succeeds, every transfer gives -5.
+        found = link.scan(FakeLibusb(transfer_code=-5))
+        self.assertIn("no usable driver", found[0].error)
+        self.assertIn("Zadig", found[0].error)
+
+
+class MtpEndpointTests(unittest.TestCase):
+    BULK_AND_INTERRUPT = "0705810200020007050102000200" "070582031c0006"
+
+    def endpoints(self, interface_class):
+        return link.mtp_endpoints(bytes.fromhex(
+            "0902270001010080fa" "0904000003" + interface_class + "05" + self.BULK_AND_INTERRUPT))
+
+    def test_vendor_class_mtp(self):
+        # Layout of a real Redmi 9T in File Transfer mode.
+        self.assertEqual(self.endpoints("ffff00"), (0, 0x81, 0x01))
+
+    def test_adb_is_not_mtp(self):
+        self.assertIsNone(self.endpoints("ff4201"))
+
+    def test_accessory_without_interrupt_is_not_mtp(self):
+        config = bytes.fromhex("0904000002ffff0000" "07058102000200" "07050102000200")
+        self.assertIsNone(link.mtp_endpoints(config))
 
 
 class AdbTests(unittest.TestCase):
