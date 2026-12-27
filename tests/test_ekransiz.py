@@ -228,6 +228,33 @@ class GestureTests(Base):
         self.assertTrue(all(abs(e[1]) <= 4 and abs(e[2]) <= 4 for e in real))
         self.assertEqual(ev[-1][0], 0)
 
+    def test_quick_swipe_is_unchanged(self):
+        # The lock-screen swipe must stay byte-for-byte the same after adding drag.
+        naps, moves = [], []
+
+        class P:
+            def down(self, x, y): pass
+            def move(self, x, y): moves.append((x, y))
+            def up(self, x, y): pass
+
+        gestures.swipe(P(), 0.5, 0.82, 0.5, 0.22, sleep=naps.append)
+        self.assertEqual(len(moves), 14)                     # 14 segments, as before
+        self.assertEqual(naps[-1], gestures.DOWN_HOLD_S)     # short settle, as before
+
+    def test_drag_is_slow_smooth_and_settles_before_release(self):
+        naps, moves = [], []
+
+        class P:
+            def down(self, x, y): moves.append(("down", x, y))
+            def move(self, x, y): moves.append(("move", x, y))
+            def up(self, x, y): moves.append(("up", x, y))
+
+        gestures.swipe(P(), 0.5, 0.75, 0.5, 0.35, seconds=1.2, settle=0.35, sleep=naps.append)
+        self.assertGreaterEqual(sum(1 for m in moves if m[0] == "move"), 20)  # smooth
+        self.assertEqual(moves[-2][1:], (0.5, 0.35))   # last move lands exactly on target
+        self.assertEqual(moves[-1], ("up", 0.5, 0.35))  # lifts there, no overshoot
+        self.assertEqual(naps[-1], 0.35)                # held still before release -> no fling
+
     def test_single_touch_report_matches_descriptor(self):
         self.assertEqual(len(pointer.SingleTouch(None).report(True, 1, 1)), 5)
         self.assertNotIn(bytes([0x09, 0x51]), pointer.SINGLE_TOUCH_DESC)
@@ -278,6 +305,43 @@ class SessionTests(Base):
         downs = [e for e in self.link.bridge.events(pointer.HID_TOUCH) if e[0]]
         self.assertEqual(len(downs), 7)
         self.assertEqual(profiles.load(profiles.DEFAULT)["targets"]["ok"], [0.5, 0.9])
+
+    def test_drag_is_one_contact_and_clamps_seconds(self):
+        self.s.do("drag 0.5 0.75 0.5 0.4 1.5")
+        flags = [e[0] for e in self.link.bridge.events(pointer.HID_TOUCH)]
+        self.assertEqual(flags.count(0), 1)   # exactly one lift: a single contact
+        self.assertEqual(flags[-1], 0)
+        before = len(self.link.bridge.sent)
+        self.s.safe("drag 0.5 0.5 0.5 0.4 9")  # out of range
+        self.assertEqual(len(self.link.bridge.sent), before)  # nothing sent
+        self.assertIn("0.3-5.0", self.log[-1])
+
+    def test_nav_keys_buttons_gesture(self):
+        # keys (default): back/home are HID consumer events, no screen touch.
+        self.s.do("home")
+        self.s.do("back")
+        self.assertGreater(len(self.link.bridge.events(session.HID_CONSUMER)), 0)
+        self.assertEqual(self.link.bridge.events(pointer.HID_TOUCH), [])
+        # buttons: back taps the nav bar.
+        self.s.do("nav buttons")
+        self.s.do("back")
+        self.assertGreater(len([e for e in self.link.bridge.events(pointer.HID_TOUCH) if e[0]]), 0)
+        # gesture: back is an edge swipe (touch), not a new consumer event.
+        self.s.do("nav gesture")
+        consumer_before = len(self.link.bridge.events(session.HID_CONSUMER))
+        self.s.do("back")
+        self.assertEqual(len(self.link.bridge.events(session.HID_CONSUMER)), consumer_before)
+
+    def test_recents_needs_buttons_mode(self):
+        self.s.safe("recents")  # default keys: no HID recents key
+        self.assertIn("nav buttons", self.log[-1])
+        self.s.do("nav buttons")
+        self.s.do("recents")
+        self.assertGreater(len([e for e in self.link.bridge.events(pointer.HID_TOUCH) if e[0]]), 0)
+
+    def test_nav_rejects_unknown_mode(self):
+        self.s.safe("nav wiggle")
+        self.assertIn("keys, buttons or gesture", self.log[-1])
 
     def test_bad_input_sends_nothing(self):
         before = len(self.link.bridge.sent)

@@ -13,8 +13,12 @@ SLOT_GAP_S = 1.6
 DECOYS = ((0.5, 0.5), (1.5, 1.5))
 
 
-def play(pointer, points, sleep=time.sleep):
-    """Send [(x, y, delay)] as one contact. The finger is always lifted."""
+def play(pointer, points, sleep=time.sleep, settle=DOWN_HOLD_S):
+    """Send [(x, y, delay)] as one contact. The finger is always lifted.
+
+    The finger is held still for `settle` seconds at the last point before it
+    lifts, so the release carries no velocity and a scroll view does not fling.
+    """
     x, y, _ = points[0]
     try:
         pointer.down(x, y)
@@ -22,7 +26,7 @@ def play(pointer, points, sleep=time.sleep):
         for x, y, delay in points[1:]:
             sleep(delay)
             pointer.move(x, y)
-        sleep(DOWN_HOLD_S)
+        sleep(settle)
     finally:
         pointer.up(x, y)
 
@@ -35,13 +39,16 @@ def tap(pointer, x, y, hold=0.06, sleep=time.sleep):
         pointer.up(x, y)
 
 
-def swipe(pointer, x0, y0, x1, y1, seconds=0.28, sleep=time.sleep):
-    steps = 14
+def swipe(pointer, x0, y0, x1, y1, seconds=0.28, sleep=time.sleep, settle=DOWN_HOLD_S):
+    # One step per ~50 ms so a slow drag is smooth; never fewer than the 14 of
+    # the quick lock-screen swipe, which keeps that gesture byte-for-byte the same.
+    steps = max(14, int(seconds / 0.05))
     play(
         pointer,
         [(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, seconds / steps if i else 0)
          for i in range(steps + 1)],
         sleep,
+        settle=settle,
     )
 
 

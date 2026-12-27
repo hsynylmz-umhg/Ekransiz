@@ -16,6 +16,38 @@
     "rsa_always": [0.141, 0.856],
     "rsa_allow": [0.722, 0.932]
   },
+  "nav": {
+    "note": "back/home/recents default to mode-independent HID keys ('nav keys'). 'nav buttons' taps the 3-button bar; 'nav gesture' uses an edge-swipe back. The button coords were measured without a bar on screen, so on a 3-button phone the menu content sits above y~0.9466 and some taps may be slightly higher: confirm each with snap.",
+    "buttons": {
+      "back": [0.7197, 0.9715],
+      "home": [0.4951, 0.9740],
+      "recents": [0.2787, 0.9715],
+      "bar_bounds": [0.0054, 0.9466, 0.9984, 0.9990]
+    },
+    "gesture": {
+      "back": [0.9903, 0.8392, 0.6981, 0.8404]
+    }
+  },
+  "walkthrough": {
+    "measured_on": "lime, MIUI 14, gesture navigation",
+    "note": "Exact taps/drags to reach USB debugging on this model. Confirm each with snap first; menu positions shift with scroll. 'back' follows the current nav mode.",
+    "sequence": [
+      {"do": "drag 0.6845 0.0225 0.7197 0.2323", "why": "pull down the notification shade"},
+      {"do": "tap 0.7792 0.1511", "why": "open Settings (gear in the shade)"},
+      {"do": "tap 0.4870 0.2910", "why": "open About phone (Telefon hakkinda)"},
+      {"do": "tap 0.3761 0.5382 7", "why": "tap MIUI version 7x to enable Developer options"},
+      {"do": "back", "why": "return to Settings (gesture: edge-swipe; buttons: tap @back)"},
+      {"do": "drag 0.4843 0.5270 0.4897 0.1011", "why": "scroll Settings down (1/3)"},
+      {"do": "drag 0.4654 0.5669 0.4897 0.1224", "why": "scroll Settings down (2/3)"},
+      {"do": "drag 0.4627 0.6519 0.4843 0.1349", "why": "scroll Settings down (3/3)"},
+      {"do": "tap 0.4410 0.5382", "why": "open Additional settings (Ek ayarlar)"},
+      {"do": "drag 0.5005 0.9278 0.5493 0.2073", "why": "scroll to Developer options"},
+      {"do": "tap 0.5655 0.5919", "why": "open Developer options (Gelistirici secenekleri)"},
+      {"do": "drag 0.5087 0.9153 0.6385 0.1174", "why": "scroll to USB debugging"},
+      {"do": "tap 0.8577 0.9166", "why": "toggle USB debugging (USB hata ayiklama)"},
+      {"do": "confirm @warning_checkbox @warning_ok", "why": "wait 11s countdown, tick box, press Tamam"}
+    ]
+  },
   "measured_on": {
     "ro.product.device": "lime",
     "ro.build.version.release": "12",
@@ -26,8 +58,8 @@
     {"title": "Switch USB to File Transfer", "help": "If the cable was in while the phone was locked, MIUI shows its USB prompt about 1.5 s after unlocking: tap @file_transfer, then snap. If snap finds no file access, type 'replug' and tap again; the prompt does not appear every time."},
     {"title": "Open Settings", "help": "home, snap, then tap the Settings (Ayarlar) icon. (Meta+I is not a shortcut on stock Android 9-11.)"},
     {"title": "Unlock Developer options", "help": "About phone (Telefon hakkinda), snap, then tap the MIUI version row 7 times: tap X Y 7. Skip this if Developer options is already listed."},
-    {"title": "Open Developer options", "help": "back to Settings, then Additional settings (Ek ayarlar) > Developer options (Gelistirici secenekleri), near the bottom."},
-    {"title": "Turn on USB debugging", "help": "Scroll to USB debugging (USB hata ayiklama), snap, and tap its switch (not 'Security settings' / 'Guvenlik ayarlari'). Then: confirm @warning_checkbox @warning_ok. It waits out MIUI's 10 s countdown. USB then reconnects without file transfer, so snap stops working."},
+    {"title": "Open Developer options", "help": "back to Settings, then Additional settings (Ek ayarlar). Developer options (Gelistirici secenekleri) is near the bottom: use 'drag' to scroll slowly, e.g. drag 0.5 0.75 0.5 0.4, then snap and tap it. Never use 'swipe' in menus; it can fling past the row."},
+    {"title": "Turn on USB debugging", "help": "Scroll to USB debugging (USB hata ayiklama) with drag (e.g. drag 0.5 0.75 0.5 0.45), snap to confirm the row, and tap its switch (not 'Security settings' / 'Guvenlik ayarlari'). Then: confirm @warning_checkbox @warning_ok. It waits out MIUI's 10 s countdown. USB then reconnects without file transfer, so snap stops working."},
     {"title": "Approve this computer", "help": "Type 'adb' to trigger the RSA prompt (it appears over whatever screen is showing, so you need not stay in Developer options), tap @rsa_always then @rsa_allow (Tamam), then type 'adb-check'. Do not choose File Transfer here: that changes the USB ID again."}
   ],
   "sources": {

@@ -20,14 +20,17 @@ CONSUMER_DESC = bytes([
     0xC0,
 ])
 KEEPALIVE_S = 8
+NAV_MODES = ("keys", "buttons", "gesture")
 
 HELP = """\
   steps | next                 show the checklist / the next step
   snap                         screenshot; opens as captures/latest.html (click = coordinates)
   tap X Y [N]  | tap @NAME [N] tap N times
   mark NAME X Y                remember a tap position for this phone model
-  swipe X0 Y0 X1 Y1            drag
-  home | back                  navigation
+  swipe X0 Y0 X1 Y1            quick swipe (may fling, for the lock screen)
+  drag X0 Y0 X1 Y1 [SECONDS]   slow controlled scroll, no inertia; default 1.2s
+  home | back | recents        navigation (HID keys; work in both nav styles)
+  nav keys|buttons|gesture     how back/home/recents are sent (default keys)
   key TOKEN...                 enter, tab, up, down, pgdn, ...
   text WORDS                   type into a search box (never type your pattern or passwords)
   confirm @CHECKBOX @OK        wait out MIUI's countdown, tick the box, press OK
@@ -66,6 +69,7 @@ class Session:
         self.out, self.sleep = out, sleep
         self.captures = Path(captures)
         self.step = 0
+        self.nav_mode = "keys"
         self._stop = threading.Event()
 
     # --- lifecycle ---
@@ -175,16 +179,49 @@ class Session:
         start, end = self._point(args), self._point(args)
         gestures.swipe(self.pointer, *start, *end, sleep=self.sleep)
 
+    def cmd_drag(self, args):
+        """Slow, inertia-free scroll for navigating menus blind."""
+        start, end = self._point(args), self._point(args)
+        seconds = float(args[0]) if args else 1.2
+        if not 0.3 <= seconds <= 5.0:
+            raise ValueError("drag seconds must be 0.3-5.0")
+        gestures.swipe(self.pointer, *start, *end, seconds=seconds, settle=0.35, sleep=self.sleep)
+
     def _consumer(self, bit):
         self.link.send(HID_CONSUMER, bytes([bit]))
         self.sleep(0.05)
         self.link.send(HID_CONSUMER, b"\x00")
 
+    def cmd_nav(self, args):
+        if not args:
+            self.out(f"nav mode: {self.nav_mode}. Use: nav keys|buttons|gesture")
+            return
+        mode = args[0]
+        if mode not in NAV_MODES:
+            raise ValueError("nav mode must be keys, buttons or gesture")
+        self.nav_mode = mode
+        self.out(f"nav mode: {mode}")
+
+    def _nav(self, name, key_bit):
+        """Back/home/recents: HID keys by default (both nav styles), or taps."""
+        nav = self.profile.get("nav", {})
+        if self.nav_mode == "buttons" and name in nav.get("buttons", {}):
+            gestures.tap(self.pointer, *nav["buttons"][name], sleep=self.sleep)
+        elif self.nav_mode == "gesture" and name in nav.get("gesture", {}):
+            gestures.swipe(self.pointer, *nav["gesture"][name], sleep=self.sleep)
+        elif key_bit:
+            self._consumer(key_bit)
+        else:
+            raise SessionError(f"'{name}' needs 'nav buttons' on this phone")
+
     def cmd_home(self, args):
-        self._consumer(1)
+        self._nav("home", 1)
 
     def cmd_back(self, args):
-        self._consumer(2)
+        self._nav("back", 2)
+
+    def cmd_recents(self, args):
+        self._nav("recents", 0)
 
     def _key(self, code, mod=0):
         self.link.send(pb.HID_ID_KEYBOARD, bytes([mod, 0, code, 0, 0, 0, 0, 0]))
